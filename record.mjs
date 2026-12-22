@@ -27,10 +27,14 @@
 //   venues.json          last-known details for every venue in the record, plus
 //                        aliases from the pre-27 Jan 2026 hashed venue ids
 //   state.json           see above
+//   ratings.json         the latest rating each source gave every film in the
+//                        record, from clusterflick/data-matched
 //
 //   node record.mjs update [--to DATE] [--limit N]   write pending windows, in order
 //   node record.mjs meta                             fill film metadata (original
 //                                                    language) from departed-movies
+//   node record.mjs ratings [--limit N]              apply data-matched releases
+//                                                    not yet in ratings.json
 //   node record.mjs stats                            sizes and counts, for checking
 //
 // The release index comes from history.mjs; run "node history.mjs index" first.
@@ -68,6 +72,7 @@ const MONTHS_DIR = join(OUT_DIR, "months");
 const STATE_FILE = join(OUT_DIR, "state.json");
 const MOVIES_FILE = join(OUT_DIR, "movies.json");
 const VENUES_FILE = join(OUT_DIR, "venues.json");
+const RATINGS_FILE = join(OUT_DIR, "ratings.json");
 
 const REPO = "clusterflick/data-combined";
 
@@ -388,6 +393,90 @@ async function update() {
   }
 }
 
+// --- ratings -------------------------------------------------------------------
+
+// data-matched publishes, about once a day, the ratings of the films listed at
+// the time, keyed by TMDB id. A film that stopped being listed keeps the rating
+// of the last release it was in, so ratings.json is built by applying every
+// release in order, from the oldest not yet applied. Only films in the record
+// are kept, and only the fields that @clusterflick/catalogue's rating helpers
+// and the attribution links need.
+const RATINGS_REPO = "clusterflick/data-matched";
+const RATING_SOURCES = {
+  letterboxd: (r) => ({ rating: r.rating, reviews: r.reviews, url: r.url }),
+  imdb: (r) => ({ rating: r.rating, reviews: r.reviews, url: r.url }),
+  rottentomatoes: (r) => ({
+    critics: { all: { score: r.critics?.all?.score ?? null, reviews: r.critics?.all?.reviews ?? null } },
+    audience: { all: { score: r.audience?.all?.score ?? null } },
+    url: r.url,
+  }),
+  metacritic: (r) => ({
+    critics: { rating: r.critics?.rating ?? null, reviews: r.critics?.reviews ?? null },
+    url: r.url,
+  }),
+  moviedb: (r) => ({ rating: r.rating, reviews: r.reviews, url: r.url }),
+  bechdel: (r) => ({ rating: r.rating, dubious: r.dubious ?? null, url: r.url }),
+};
+
+async function ratingReleases() {
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "everycinema.london",
+  };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const all = [];
+  for (let page = 1; ; page++) {
+    const url = `https://api.github.com/repos/${RATINGS_REPO}/releases?per_page=100&page=${page}`;
+    const batch = await withRetry(url, async () => {
+      const res = await fetch(url, { headers });
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      return res.json();
+    });
+    if (!batch.length) break;
+    for (const r of batch)
+      if (!r.draft && !r.prerelease)
+        all.push({
+          tag: r.tag_name,
+          publishedAt: r.published_at,
+          assets: Object.fromEntries(r.assets.map((a) => [a.name, a.browser_download_url])),
+        });
+  }
+  return all.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
+}
+
+async function ratings() {
+  const limit = Number(flag("limit", Infinity));
+  const movies = readJson(MOVIES_FILE, {});
+  const store = readJson(RATINGS_FILE, { release: null, films: {} });
+  const releases = await ratingReleases();
+  const start = store.release
+    ? releases.findIndex((r) => r.tag === store.release) + 1
+    : 0;
+  const pending = releases.slice(start, start + limit);
+  console.log(`Ratings: ${pending.length} release(s) to apply`);
+  for (const release of pending) {
+    let applied = 0;
+    for (const [source, pick] of Object.entries(RATING_SOURCES)) {
+      const url = release.assets[`${source}.json`];
+      if (!url) continue;
+      const data = await withRetry(`${release.tag}/${source}`, async () => {
+        const res = await fetch(url, { headers: { "User-Agent": "everycinema.london" } });
+        if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+        return res.json();
+      });
+      for (const [id, value] of Object.entries(data)) {
+        if (!movies[id] || !value) continue;
+        (store.films[id] ??= {})[source] = pick(value);
+        applied++;
+      }
+    }
+    store.release = release.tag;
+    store.films = sortKeys(store.films);
+    writeJson(RATINGS_FILE, store);
+    console.log(`  ${release.tag}: ${applied} rating(s)`);
+  }
+}
+
 // --- meta ----------------------------------------------------------------------
 
 // Films that left Clusterflick before originalLanguage existed only have it in
@@ -429,11 +518,11 @@ function stats() {
       `${m.month}: ${m.performances.length} performances, ${m.showings.length} showings, ${m.releases.length} releases, ${size(join(MONTHS_DIR, f))}`
     );
   }
-  for (const f of [MOVIES_FILE, VENUES_FILE, STATE_FILE])
+  for (const f of [MOVIES_FILE, VENUES_FILE, STATE_FILE, RATINGS_FILE])
     if (existsSync(f)) console.log(`${f.replace(OUT_DIR + "/", "")}: ${size(f)}`);
 }
 
-const commands = { update, meta, stats };
+const commands = { update, meta, ratings, stats };
 if (!commands[command]) {
   console.error(`Usage: node record.mjs <${Object.keys(commands).join("|")}>`);
   process.exit(1);

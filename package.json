@@ -14,7 +14,9 @@
     "history:latest-tag": "node history.mjs latest-tag",
     "record:update": "node record.mjs update",
     "record:meta": "node record.mjs meta",
+    "record:ratings": "node record.mjs ratings",
     "record:stats": "node record.mjs stats",
+    "pages:build": "node pages.mjs build",
     "health:days": "node health.mjs days",
     "health:build": "node health.mjs build",
     "diffs:days": "node diffs.mjs days",
@@ -29,6 +31,7 @@
     "vite": "6.4.3"
   },
   "dependencies": {
+    "@clusterflick/catalogue": "0.7.2",
     "ag-charts-community": "^14.0.2",
     "ag-charts-enterprise": "^14.0.2",
     "ag-grid-community": "36.0.1",
