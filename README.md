@@ -158,6 +158,10 @@ Everything lives in `data-record/` and **is committed**:
   2026 to the current domain ids.
 - `state.json` holds when each upcoming performance was first seen, and the last
   window written.
+- `ratings.json` holds the latest rating each source gave every film in the
+  record, from [clusterflick/data-matched](https://github.com/clusterflick/data-matched).
+  A daily ratings release only covers films listed at the time, so `ratings`
+  applies every release in order and keeps the last value seen.
 
 First-seen times need every release in publish order, so `update` always resumes
 from `state.json`, never from a date. Anything already listed in the first
@@ -167,12 +171,55 @@ before".
 ```bash
 npm run record:update              # write every closed window not yet in the record
 npm run record:meta                # fill film details (original language) from departed-movies.json
+npm run record:ratings             # apply ratings releases not yet in ratings.json
 npm run record:stats               # size and count of each file
 ```
 
 The 2026 backfill read all ~786 releases (~13 GB, about 30 minutes), deleting
-each one once its window was written. In CI, `record:update` runs after
-`history:update` with `--limit 40`.
+each one once its window was written. The ratings backfill applied ~450
+releases from October 2025. In CI, `record:update` runs after `history:update`
+with `--limit 40`, then `record:ratings`.
+
+## Page data
+
+`pages.mjs` turns the record into the data behind each page, in
+`public/data/pages/` (built in CI, not committed):
+
+- `films/<tmdb id>.json` for every identified film, and `venues/<slug>.json`
+  for every venue, cover the whole record. Each venue also has a
+  `<slug>.programme.json`: every performance it ran, which the venue page loads
+  only when its full programme is opened.
+- `<period>/films.json`, `venues.json`, `boroughs.json` and
+  `accessibility.json` are built for `rolling` (the last 12 months) and for
+  each calendar year, so `/london-cinemas` and `/2026/london-cinemas` share one
+  shape.
+- `boroughs-geo.json` holds the borough outlines; `meta.json` the record's
+  span and the periods.
+
+URLs come from `@clusterflick/catalogue`, so they match Clusterflick's. Ratings
+use its helpers too, with the same minimum review counts. If
+`data-combined/combined-data.json` is present, film and venue pages also list
+what is on next, and link to Clusterflick only then.
+
+The definitions every page shares are in `pages/record.mjs`:
+
+- An **older film** was released two or more years before the screening.
+- **Captioned** means an English-language film labelled subtitled or hard of
+  hearing, since venues use either label for captions. Subtitles on a film in
+  another language are counted separately.
+- **On film** means a 16mm, 35mm, 70mm or IMAX 70mm print.
+
+Page blurbs are written by rules in `pages/blurbs.mjs`. Each rule tests a
+computed fact and fills in a sentence, and a page keeps its top two. Every number
+in a blurb comes from a fact.
+
+Borough outlines (`data-static/london-borough-boundaries.json`) come from
+Clusterflick. Residents per borough (`data-static/borough-population.csv`) are
+ONS mid-2025 population estimates.
+
+```bash
+npm run pages:build                # write public/data/pages/
+```
 
 ## Venue health
 
@@ -447,6 +494,9 @@ npm run dev                              # http://localhost:5173
 | `npm run build`                         | Production build (app + attributions page)                |
 | `npm run preview`                       | Preview the production build                              |
 | `npm run history:latest-tag`             | Print the release the site build pins its data to         |
+| `npm run record:update`                 | Write closed windows to the performance record            |
+| `npm run record:ratings`                | Apply new ratings releases to `data-record/ratings.json`  |
+| `npm run pages:build`                   | Build page data into `public/data/pages/`                 |
 | `./scripts/get-latest-combined-data.sh` | Download the latest Clusterflick combined data (or `<tag>`) |
 
 ## Deployment
@@ -481,6 +531,8 @@ warns if they ever diverge anyway.
 ## Attributions
 
 - **Performance data** — [Clusterflick](https://clusterflick.com)
+- **Borough population** — Office for National Statistics, mid-year population
+  estimates, under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
 - **Film metadata** — [TMDB](https://www.themoviedb.org) · _this product uses
   the TMDB API but is not endorsed or certified by TMDB_
 - **Grid** — [AG Grid](https://www.ag-grid.com)

@@ -62,6 +62,12 @@ jobs:
       # fallen far behind from trying to catch up here — backfill that locally.
       - name: Write newly-closed windows to the performance record
         run: npm run record:update -- --limit 40
+      # Applies the ratings releases not yet in data-record/ratings.json, usually
+      # one a day (~1.4MB). Uses the token only to list releases.
+      - name: Update film ratings
+        run: npm run record:ratings
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # Aggregates every day up to yesterday that has no file yet, so a run that
       # failed — or a day clusterflick/data-analysed never published — is picked
       # up by the next run rather than being lost. No token: a health release's
@@ -132,6 +138,11 @@ jobs:
       # health blob there is no still-open day to fetch and no network here.
       - name: Build publishing blob
         run: npm run diffs:build
+      # Film, venue, borough and accessibility page data, from the committed
+      # record. Purely local, like the publishing blob; the combined release
+      # downloaded above only supplies what is on next.
+      - name: Build page data
+        run: npm run pages:build
       - name: Build site
         run: npm run build
       - uses: actions/upload-pages-artifact@v5
