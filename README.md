@@ -140,6 +140,40 @@ an interrupted backfill just resumes. In CI, `npm run history:update` does the
 incremental step — typically two new releases per day — and commits the closed
 windows.
 
+## Performance record
+
+`record.mjs` keeps the performances themselves, not just counts: what was shown,
+where, at what time, in which format, with which accessibility and occasion
+flags, whether it sold out, and when it was first listed. It uses the same
+windows as `history.mjs`, so the two always agree on how many screenings ran.
+
+Everything lives in `data-record/` and **is committed**:
+
+- `months/YYYY-MM.json` holds the performances in that London month. Each row
+  follows the file's `columns`, and refers by index to the file's `showings`
+  (film, venue, title, URL) and `notes`, which are stored once per month.
+- `movies.json` has the latest known details for every film in the record.
+- `venues.json` has the latest known details for every venue, closed ones
+  included, plus `aliases` that map the hashed venue ids used before 27 January
+  2026 to the current domain ids.
+- `state.json` holds when each upcoming performance was first seen, and the last
+  window written.
+
+First-seen times need every release in publish order, so `update` always resumes
+from `state.json`, never from a date. Anything already listed in the first
+release is stamped with that release's date (`state.floor`), meaning "on or
+before".
+
+```bash
+npm run record:update              # write every closed window not yet in the record
+npm run record:meta                # fill film details (original language) from departed-movies.json
+npm run record:stats               # size and count of each file
+```
+
+The 2026 backfill read all ~786 releases (~13 GB, about 30 minutes), deleting
+each one once its window was written. In CI, `record:update` runs after
+`history:update` with `--limit 40`.
+
 ## Venue health
 
 `health.mjs` builds the data behind the venue-health page: how often each cinema
