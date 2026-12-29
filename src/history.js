@@ -320,6 +320,16 @@ function dailyCrossLines(from, to) {
 // reads as a collapse rather than as listings not being out yet.
 const LISTED_FLOOR = 0.9;
 
+// Days most venues close, as month-day. The floor cannot tell a day that is low
+// because its listings are not out yet from one that is low because the doors are
+// shut, so before Christmas 2026 the dashed line stopped on the 24th and the dip
+// (516 screenings against ~2,800 either side) only appeared once the day had
+// passed. Christmas Day is the only such day in 2026's data: nothing else fell
+// below 80% of the fortnight around it. Not the school holidays the chart shades
+// — those are weeks long, and skipping them would let the listing horizon through
+// whenever it fell inside one.
+const CLOSURE_DAYS = new Set(["12-25"]);
+
 function clipProvisional(days, finalizedDays, boundary) {
   const recent = Object.values(finalizedDays)
     .slice(-28)
@@ -327,11 +337,21 @@ function clipProvisional(days, finalizedDays, boundary) {
   if (!recent.length) return [];
   const floor = recent[Math.floor(recent.length / 2)] * LISTED_FLOOR;
   const out = [];
-  for (const date of Object.keys(days).sort()) {
+  const dates = Object.keys(days).sort();
+  for (const [i, date] of dates.entries()) {
     // the boundary day is only a part-day of listings and is charted separately;
     // testing it here would trip the cutoff before the full days are reached
     if (date <= boundary) continue;
-    if (days[date] < floor) break;
+    if (days[date] < floor) {
+      // A closure day is drawn low only if the listings carry on past it: the day
+      // after has to clear the floor, or the low day may be the horizon after all.
+      const next = dates[i + 1];
+      const carriesOn =
+        CLOSURE_DAYS.has(date.slice(5)) &&
+        next === addDays(date, 1) &&
+        days[next] >= floor;
+      if (!carriesOn) break;
+    }
     out.push(date);
   }
   return out;
