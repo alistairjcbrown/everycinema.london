@@ -312,46 +312,57 @@ function dailyCrossLines(from, to) {
 // tail would render that listing horizon as a collapse in cinema-going, so the
 // series is clipped where it stops being comparable to recent finalized days.
 //
-// The floor has to sit just under a normal day, NOT halfway down. The fall-off is
-// not only a cliff: a chain publishing next week's schedule in bulk leaves a
-// multi-day shelf at ~70% of normal until it lands (observed 11 Aug 2026: the
-// 14th-20th listed ~1,980-2,170 in the morning and ~2,820-2,970 by that evening).
-// A 50% floor drew that shelf, and ~850 screenings a day missing across a week
-// reads as a collapse rather than as listings not being out yet.
-const LISTED_FLOOR = 0.9;
+// Listings are close to all-or-nothing. Measured against what ran, from one
+// morning release a week from February to December 2026: 1-3 days out ~100% of
+// a day's screenings were already listed, and from 4-8 days out 10-55% were.
+// The exception is a chain publishing next week's schedule in bulk, which leaves
+// a multi-day shelf until it lands (observed 11 Aug 2026: the 14th-20th listed
+// at 66-77% of normal in the morning and in full by that evening), and the floor
+// has to stay above that, or a week of missing screenings reads as a collapse.
+//
+// Each day is held against the same weekday, the median of its last four in the
+// finalized days, not against the median of every recent day. Weekends lift that
+// median, so a quiet weekday was cut though fully listed: a floor at 90% of it
+// cut 44 of 194 complete days in the sample, mostly in quiet spells like the
+// fortnight after the summer holidays. Against the same weekday the lowest
+// complete day was 84%, the shelf peaked at 73% and every other incomplete day
+// was under 62%, so 80% sits in the gap.
+const LISTED_FLOOR = 0.8;
+const FLOOR_WEEKS = 4;
 
-// Days most venues close, as month-day. The floor cannot tell a day that is low
-// because its listings are not out yet from one that is low because the doors are
-// shut, so before Christmas 2026 the dashed line stopped on the 24th and the dip
-// (516 screenings against ~2,800 either side) only appeared once the day had
-// passed. Christmas Day is the only such day in 2026's data: nothing else fell
-// below 80% of the fortnight around it. Not the school holidays the chart shades
-// — those are weeks long, and skipping them would let the listing horizon through
-// whenever it fell inside one.
-const CLOSURE_DAYS = new Set(["12-25"]);
-
+// The floor still cannot tell a day that is low because its listings are not out
+// yet from one that is genuinely quiet: before Christmas 2026 the dashed line
+// stopped on the 24th, and the dip (516 screenings against ~2,800 either side)
+// only appeared once the day had passed. The difference is what comes after. The
+// listing horizon does not recover, since every day past it is listed less fully
+// still, while a quiet day is followed by normal ones. So a day under the floor
+// is drawn when the day after it clears the floor again. One day only: a run of
+// low days is how the horizon and the shelf look, and the line stops before it.
 function clipProvisional(days, finalizedDays, boundary) {
-  const recent = Object.values(finalizedDays)
-    .slice(-28)
-    .sort((a, b) => a - b);
-  if (!recent.length) return [];
-  const floor = recent[Math.floor(recent.length / 2)] * LISTED_FLOOR;
+  const first = Object.keys(finalizedDays).sort()[0];
+  // a day more than a week out has listed days, not finalized ones, a week
+  // before it, so walk back past those to the finalized days
+  const sameWeekday = (date) => {
+    const seen = [];
+    for (let d = addDays(date, -7); d >= first; d = addDays(d, -7)) {
+      if (d in finalizedDays) seen.push(finalizedDays[d]);
+      if (seen.length === FLOOR_WEEKS) break;
+    }
+    if (!seen.length) return null;
+    seen.sort((a, b) => a - b);
+    const mid = Math.floor(seen.length / 2);
+    return seen.length % 2 ? seen[mid] : (seen[mid - 1] + seen[mid]) / 2;
+  };
+  const clears = (date) => {
+    const reference = sameWeekday(date);
+    return reference !== null && (days[date] ?? 0) >= reference * LISTED_FLOOR;
+  };
   const out = [];
-  const dates = Object.keys(days).sort();
-  for (const [i, date] of dates.entries()) {
+  for (const date of Object.keys(days).sort()) {
     // the boundary day is only a part-day of listings and is charted separately;
     // testing it here would trip the cutoff before the full days are reached
     if (date <= boundary) continue;
-    if (days[date] < floor) {
-      // A closure day is drawn low only if the listings carry on past it: the day
-      // after has to clear the floor, or the low day may be the horizon after all.
-      const next = dates[i + 1];
-      const carriesOn =
-        CLOSURE_DAYS.has(date.slice(5)) &&
-        next === addDays(date, 1) &&
-        days[next] >= floor;
-      if (!carriesOn) break;
-    }
+    if (!clears(date) && !clears(addDays(date, 1))) break;
     out.push(date);
   }
   return out;
