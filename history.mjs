@@ -59,8 +59,10 @@ const OUT_SUMMARY = join(__dirname, "public", "data", "history-summary.json");
 
 const REPO = "clusterflick/data-combined";
 const ASSET_NAME = "combined-data.json";
-// history starts at the beginning of the current year
-const DEFAULT_FROM = `${new Date().getUTCFullYear()}-01-01T00:00:00Z`;
+// History starts on 1 January 2026 and runs on across years. This used to be
+// the start of the current year, so on 1 January 2027 the index refresh dropped
+// every 2026 release, and record.mjs failed with state.progress not in the index.
+const DEFAULT_FROM = "2026-01-01T00:00:00Z";
 
 const argv = process.argv.slice(2);
 const command = argv[0];
