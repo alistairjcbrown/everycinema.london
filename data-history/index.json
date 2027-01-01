@@ -5670,6 +5670,34 @@
       "publishedAt": "2026-12-30T17:34:15Z",
       "url": "https://github.com/clusterflick/data-combined/releases/download/20261230.173413/combined-data.json",
       "size": 16687903
+    },
+    {
+      "id": 504976881,
+      "tag": "20261231.060112",
+      "publishedAt": "2026-12-31T06:01:13Z",
+      "url": "https://github.com/clusterflick/data-combined/releases/download/20261231.060112/combined-data.json",
+      "size": 16101138
+    },
+    {
+      "id": 505650571,
+      "tag": "20261231.172906",
+      "publishedAt": "2026-12-31T17:29:07Z",
+      "url": "https://github.com/clusterflick/data-combined/releases/download/20261231.172906/combined-data.json",
+      "size": 15622861
+    },
+    {
+      "id": 506187541,
+      "tag": "20270101.061301",
+      "publishedAt": "2027-01-01T06:13:02Z",
+      "url": "https://github.com/clusterflick/data-combined/releases/download/20270101.061301/combined-data.json",
+      "size": 15246697
+    },
+    {
+      "id": 506721563,
+      "tag": "20270101.173301",
+      "publishedAt": "2027-01-01T17:33:02Z",
+      "url": "https://github.com/clusterflick/data-combined/releases/download/20270101.173301/combined-data.json",
+      "size": 14800504
     }
   ]
 }
